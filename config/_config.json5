@@ -104,4 +104,8 @@
         pass: ""
     },
     oauthEnabled: false,
+    suggestionDashboard: {
+        // Weekly menus use suggestions.main and suggestions.staff by default.
+        enabled: true
+    }
 }
