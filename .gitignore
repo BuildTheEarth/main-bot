@@ -8,6 +8,7 @@ dist/
 # Config + Database Files
 config.yml
 config/config.json5
+config/local-test.json5
 config/token.txt
 *.sqlite
 *.sqlite3

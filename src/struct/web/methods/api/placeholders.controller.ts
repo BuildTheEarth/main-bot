@@ -5,13 +5,10 @@ import Placeholder from "../../../../entities/Placeholder.entity.js"
 @Controller("/api/v1/placeholders")
 export default class PlaceholderController {
     @Get()
-    async getPlaceholders(
-        @Req() req: Request,
-        @Res() res: Response,
-    ): Promise<unknown> {
+    async getPlaceholders(@Req() req: Request, @Res() res: Response): Promise<unknown> {
         res.type("application/json")
 
-        const retMap = new Map<string, Placeholder[]>
+        const retMap = new Map<string, Placeholder[]>()
 
         for (const placeholder of client.placeholder.cache) {
             if (retMap.has(placeholder[1].name)) {
@@ -21,7 +18,7 @@ export default class PlaceholderController {
                 retMap.set(placeholder[1].name, [placeholder[1]])
             }
         }
-        
+
         res.send(Object.fromEntries(retMap))
 
         return

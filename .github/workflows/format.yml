@@ -6,10 +6,10 @@ jobs:
     format:
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@v2
-            - uses: actions/setup-node@v2
-            - run: npm i
-            - id: format
-              run: "echo ::set-output name=prettier_output::$(npm start format)"
-            - if: "contains(steps.format.outputs.prettier_output, 'Code style issues fixed in the above file')"
-              run: "echo ::error::Code style is inconsistent."
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: '24'
+                  cache: npm
+            - run: npm ci
+            - run: npm exec -- prettier --check src scripts/prepare-test-config.cjs tests/test-config.test.cjs

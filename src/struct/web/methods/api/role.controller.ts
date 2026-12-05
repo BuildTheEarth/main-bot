@@ -7,9 +7,9 @@ import url from "url"
 
 const allowedRoleKeys = loadSyncJSON5(
     path.join(
-            path.dirname(url.fileURLToPath(import.meta.url)),
-            "../../../../../config/extensions/allowedRolesToSync.json5"
-        )
+        path.dirname(url.fileURLToPath(import.meta.url)),
+        "../../../../../config/extensions/allowedRolesToSync.json5"
+    )
 )
 
 @Controller("/api/v1/role")
@@ -69,7 +69,6 @@ export default class RoleController {
         return
     }
 
-
     @Post(":id")
     async builderPost(
         @Req() req: Request,
@@ -79,7 +78,7 @@ export default class RoleController {
         @Body("roles") roles: string[]
     ): Promise<unknown> {
         res.type("application/json")
-        
+
         if (!id) {
             return res.status(400).send({
                 error: "MISSING_PARAMETER",
@@ -100,7 +99,7 @@ export default class RoleController {
                 message: "Missing parameter: roles (array of role keys)"
             })
         }
-        
+
         if (allowedRoleKeys.length === 0) {
             return res.status(503).send({
                 error: "SERVICE_UNAVAILABLE",
@@ -121,16 +120,16 @@ export default class RoleController {
 
         const mainGuild = globalThis.client.customGuilds.main()
         const staffGuild = globalThis.client.customGuilds.staff()
-        
+
         let mainUser: GuildMember | null = null
         let staffUser: GuildMember | null = null
-        
+
         try {
             mainUser = await mainGuild.members.fetch({ user: id }).catch(noop)
         } catch {
             // User not in main guild
         }
-        
+
         try {
             staffUser = await staffGuild.members.fetch({ user: id }).catch(noop)
         } catch {
@@ -157,7 +156,7 @@ export default class RoleController {
 
         for (const roleKey of roles) {
             const roleIds = roleMappings[roleKey]
-            
+
             if (!roleIds || roleIds.length === 0) {
                 // Role key not found in mappings
                 results.main.failure.push({
@@ -170,7 +169,6 @@ export default class RoleController {
                 })
                 continue
             }
-
 
             for (const roleId of roleIds) {
                 // Check if this role exists in main guild
@@ -190,13 +188,16 @@ export default class RoleController {
                             if (!results.main.failure.some(f => f.roleKey === roleKey)) {
                                 results.main.failure.push({
                                     roleKey,
-                                    error: error instanceof Error ? error.message : "Unknown error"
+                                    error:
+                                        error instanceof Error
+                                            ? error.message
+                                            : "Unknown error"
                                 })
                             }
                         }
                     }
                 }
-                
+
                 // Check if this role exists in staff guild
                 if (staffUser) {
                     const staffRole = staffGuild.roles.cache.get(roleId)
@@ -214,7 +215,10 @@ export default class RoleController {
                             if (!results.staff.failure.some(f => f.roleKey === roleKey)) {
                                 results.staff.failure.push({
                                     roleKey,
-                                    error: error instanceof Error ? error.message : "Unknown error"
+                                    error:
+                                        error instanceof Error
+                                            ? error.message
+                                            : "Unknown error"
                                 })
                             }
                         }

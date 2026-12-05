@@ -22,7 +22,9 @@ export default async function createSuggestion(
         const body = interaction.fields.getTextInputValue("body")
         const teams = interaction.fields.getTextInputValue("teams")
 
-        const staff = interaction.guild?.id === client.config.guilds.staff
+        const staff = client.localSuggestionTest
+            ? interaction.channelId === client.config.suggestions.staff
+            : interaction.guild?.id === client.config.guilds.staff
         const suggestionsChannel = client.config.suggestions[staff ? "staff" : "main"]
         if (interaction.channel?.id !== suggestionsChannel) {
             await client.response.sendError(
@@ -91,7 +93,10 @@ export default async function createSuggestion(
                         client.config.suggestions.discussion[staff ? "staff" : "main"]
                     ) as TextChannel
                 ).threads.fetch(parent.thread)
-                if (thread)
+                if (
+                    thread &&
+                    (!client.localSuggestionTest || thread.parentId === suggestionsID)
+                )
                     await client.response.sendSuccess(thread, {
                         description: `**New subsuggestion:** [${title}](${suggestion.getURL(
                             client

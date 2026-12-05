@@ -14,9 +14,7 @@ export default new Command({
     name: "oauth",
     aliases: [],
     description: "Manage OAuth token.",
-    permission: [
-        globalThis.client.roles.BOT_DEVELOPER
-    ],
+    permission: [globalThis.client.roles.BOT_DEVELOPER],
     subcommands: [
         {
             name: "status",
@@ -31,15 +29,12 @@ export default new Command({
                     description: "Redirect URL to be used.",
                     required: true,
                     optionType: "STRING"
-                },
+                }
             ]
         }
     ],
     async run(this: Command, client: BotClient, message: CommandMessage, args: Args) {
-        const subcommand = args.consumeSubcommandIf([
-            "status",
-            "link",
-        ])
+        const subcommand = args.consumeSubcommandIf(["status", "link"])
 
         if (subcommand === "status" || !subcommand) {
             const token = await OAuthToken.getToken()
@@ -47,33 +42,37 @@ export default new Command({
                 return message.sendErrorMessageSeen("noOauthToken")
             }
 
-            const oauth = new OAuth2API(new REST({ version: "10", authPrefix: 'Bearer'}).setToken(token))
+            const oauth = new OAuth2API(
+                new REST({ version: "10", authPrefix: "Bearer" }).setToken(token)
+            )
 
             try {
                 const currentAuth = await oauth.getCurrentAuthorizationInformation()
 
-                const discordTimestamp = formatTimestamp(new Date(currentAuth.expires), "F")
+                const discordTimestamp = formatTimestamp(
+                    new Date(currentAuth.expires),
+                    "F"
+                )
 
-                return message.sendSuccessMessage("oauthTokenInfo", discordTimestamp, currentAuth.scopes.join(", "))
-
-
+                return message.sendSuccessMessage(
+                    "oauthTokenInfo",
+                    discordTimestamp,
+                    currentAuth.scopes.join(", ")
+                )
             } catch {
                 return message.sendErrorMessageSeen("noOauthToken")
             }
-            
-
-            
         } else if (subcommand === "link") {
-
             const redirectUri = args.consume("redirect_url")
 
-            const oauthURL = await OAuthToken.generateOauthURL(client, redirectUri).catch(() => null)
+            const oauthURL = await OAuthToken.generateOauthURL(client, redirectUri).catch(
+                () => null
+            )
             if (!oauthURL) {
                 return message.sendErrorMessageSeen("howDidThisHappen")
             }
-            
+
             return message.sendSuccess(oauthURL)
-   
         }
     }
 })

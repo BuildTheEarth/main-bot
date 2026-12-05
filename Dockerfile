@@ -1,11 +1,13 @@
-FROM node:25-alpine
+FROM node:24-bookworm
 
 WORKDIR /etc/buildtheearth/main-bot
 
+COPY package.json package-lock.json ./
+COPY patches/ ./patches/
+RUN git config --system url."https://github.com/".insteadOf ssh://git@github.com/ \
+    && HUSKY=0 npm ci
+
 COPY . ./
-
-RUN npm install
-
 RUN npm start build
 
 ENV NODE_ENV production

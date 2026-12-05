@@ -70,10 +70,7 @@ export default class CommandList extends Collection<string, Command> {
                 if (this.client.customGuilds.main())
                     roleMain = BotGuild.role(this.client.customGuilds.main(), perm)
                 if (this.client.customGuilds.staff())
-                    roleStaff = BotGuild.role(
-                        this.client.customGuilds.staff(),
-                        perm
-                    )
+                    roleStaff = BotGuild.role(this.client.customGuilds.staff(), perm)
                 if (roleMain && permsTemp[0] != globalThis.client.roles.ANY)
                     permsMain.push({
                         id: roleMain.id,
@@ -91,15 +88,15 @@ export default class CommandList extends Collection<string, Command> {
             //If the command isn't for everyone, restrict by default
             if (!permsTemp.includes(globalThis.client.roles.ANY)) {
                 permsMain.push({
-                        id: this.client.customGuilds.main().roles.everyone.id,
-                        type: ApplicationCommandPermissionType.Role,
-                        permission: false
+                    id: this.client.customGuilds.main().roles.everyone.id,
+                    type: ApplicationCommandPermissionType.Role,
+                    permission: false
                 })
 
                 permsStaff.push({
-                        id: this.client.customGuilds.staff().roles.everyone.id,
-                        type: ApplicationCommandPermissionType.Role,
-                        permission: false
+                    id: this.client.customGuilds.staff().roles.everyone.id,
+                    type: ApplicationCommandPermissionType.Role,
+                    permission: false
                 })
             }
 

@@ -120,6 +120,12 @@ export default class SuggestionDashboard {
     constructor(private client: BotClient) {}
 
     private canViewStaffSuggestions(interaction: Interaction): boolean {
+        if (this.client.localSuggestionTest) {
+            return (
+                interaction.channelId === this.client.config.suggestions.staff &&
+                !!interaction.member
+            )
+        }
         return (
             interaction.guildId === this.client.config.guilds.staff &&
             !!interaction.member

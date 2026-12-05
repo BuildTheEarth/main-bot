@@ -1,0 +1,20 @@
+{
+    guilds: {
+        main: "730642056564834346",
+        staff: "1459394081041158371"
+    },
+    prefix: "!",
+    suggestions: {
+        main: "",
+        staff: "",
+        discussion: { main: "", staff: "" }
+    },
+    logging: { modLogs: "", snippetLogs: "", pointLog: "", managerLogs: "" },
+    roles: {
+        main: { ADMIN: "", SUGGESTION_DASHBOARD: "" },
+        staff: { ADMIN: "", SUGGESTION_DASHBOARD: "" }
+    },
+    // Used by the Suggestion Panel PR. Configure a text channel in each test guild.
+    suggestionDashboard: { enabled: false, channels: { main: "", staff: "" } },
+    oauthEnabled: false
+}

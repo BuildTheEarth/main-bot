@@ -13,3 +13,14 @@ images/
 
 # Docker
 docker_env/
+
+# Runtime credentials, database snapshots and Git metadata
+.git
+.env*
+config/config.json5
+config/local-test.json5
+config/token.txt
+config.yml
+sqlBackups/
+*.sql
+*.sqlite*

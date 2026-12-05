@@ -1,4 +1,10 @@
-import { ButtonInteraction, ContextMenuCommandInteraction, GuildMember, TextChannel, User } from "discord.js"
+import {
+    ButtonInteraction,
+    ContextMenuCommandInteraction,
+    GuildMember,
+    TextChannel,
+    User
+} from "discord.js"
 import BotClient from "../struct/BotClient.js"
 import CommandMessage from "../struct/CommandMessage.js"
 import TimedPunishment from "../entities/TimedPunishment.entity.js"
@@ -26,7 +32,8 @@ async function log(
     if (image) log.reasonImage = image
     log.length = length
     if (message instanceof ButtonInteraction) log.channel = message.channelId
-    else if (message instanceof ContextMenuCommandInteraction) log.channel = message.channelId
+    else if (message instanceof ContextMenuCommandInteraction)
+        log.channel = message.channelId
     else log.channel = message.channel.id
     log.message = messageId
     if ((type === "ban" || type === "mute") && punishment) log.punishment = punishment
@@ -42,9 +49,7 @@ async function log(
     if (type === "ban") {
         const reviewerChannel = client.customGuilds
             .main()
-            .channels.cache.find(
-                ch => ch.name == "builder-council"
-            ) as TextChannel
+            .channels.cache.find(ch => ch.name == "builder-council") as TextChannel
         if (
             member &&
             BotGuildMember.hasRole(member, globalThis.client.roles.BUILDER, client) &&

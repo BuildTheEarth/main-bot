@@ -494,8 +494,6 @@ export default new Command({
                 )
             }
         } else {
-
-
             const editPermissions = [
                 globalThis.client.roles.SUPPORT,
                 globalThis.client.roles.MANAGER,
@@ -510,14 +508,19 @@ export default new Command({
                 subcommand !== "source"
             )
                 return
-            const canDelete = GuildMember.hasRole(message.member, deletePermissions, client)
+            const canDelete = GuildMember.hasRole(
+                message.member,
+                deletePermissions,
+                client
+            )
             if (subcommand === "delete" && !canDelete) return
 
             const name = args.consume("name").toLowerCase()
             let language = args.consume("language").toLowerCase()
             const languageName = languages.getName(language)
             if (!name) return message.sendErrorMessage("noName")
-            if (!languageName && !teams) return message.sendErrorMessage("invalidSnippetLang")
+            if (!languageName && !teams)
+                return message.sendErrorMessage("invalidSnippetLang")
             if (languageName && teams) language = "en"
             if (!languageName && teams) language = "en"
 
@@ -599,7 +602,12 @@ export default new Command({
                 if (!existingSnippet) return message.sendErrorMessage("snippetNotFound")
 
                 await existingSnippet.remove()
-                await message.sendSuccessMessage("deletedSnippet", name, currType, language)
+                await message.sendSuccessMessage(
+                    "deletedSnippet",
+                    name,
+                    currType,
+                    language
+                )
                 await client.log(existingSnippet, "delete", message.member.user)
             } else if (subcommand === "source" && !subcommandGroup) {
                 if (!existingSnippet) return message.sendErrorMessage("snippetNotFound")

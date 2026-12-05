@@ -20,7 +20,7 @@ export default async function (
 
     if (oldMessage.content === newMessage.content) return
 
-    const HOUR = 1000 * 60 * 60;
+    const HOUR = 1000 * 60 * 60
     const anHourAgo = new Date(Date.now() - HOUR)
 
     if (newMessage.createdAt < anHourAgo) return

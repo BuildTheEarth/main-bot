@@ -77,6 +77,8 @@ export default class BotClient extends Client {
     suggestionDashboard = new SuggestionDashboard(this)
     contextMenuCommandList = new ContextMenuCommandList(this)
 
+    localSuggestionTest = false
+
     async initDatabase(): Promise<void> {
         const db = this.config.database
         const options: Partial<typeorm.ConnectionOptions> = {
@@ -136,6 +138,8 @@ export default class BotClient extends Client {
         } else if (db.type === "sqlite") {
             await this.db.query("PRAGMA encoding = 'UTF-8'")
         }
+
+        if (this.localSuggestionTest) return
 
         this.filterWordsCached = await BannedWord.loadWords()
         this.placeholder.cache = await Placeholder.loadPlaceholders()

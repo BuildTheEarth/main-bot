@@ -5,8 +5,11 @@ const JSON5 = require("json5")
 const typeorm = require("typeorm")
 
 async function main() {
+    const configFile = process.env.TEST_DISCORD_APPLICATION_ID
+        ? "local-test.json5"
+        : "config.json5"
     const config = JSON5.parse(
-        fs.readFileSync(path.join(__dirname, "../config/config.json5"), "utf8")
+        fs.readFileSync(path.join(__dirname, "../config", configFile), "utf8")
     ).database
     const type = process.env.DB_TYPE || config.type
     if (!["mysql", "mariadb", "sqlite"].includes(type))

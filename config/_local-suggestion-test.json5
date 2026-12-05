@@ -1,0 +1,12 @@
+{
+    guilds: { main: "706317564904472627", staff: "706317564904472627" },
+    suggestions: {
+        main: "1578814768645668984",
+        staff: "1578814927827763240",
+        discussion: { main: "1578814768645668984", staff: "1578814927827763240" }
+    },
+    suggestionDashboard: {
+        enabled: true,
+        channels: { main: "1578814768645668984", staff: "1578814927827763240" }
+    }
+}

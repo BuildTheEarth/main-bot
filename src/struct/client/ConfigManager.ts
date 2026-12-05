@@ -91,25 +91,26 @@ export default class ConfigManager {
         }
     }
 
-    async load(): Promise<void> {
+    async load(
+        file: "config.json5" | "local-test.json5" = "config.json5"
+    ): Promise<void> {
         const configPath = path.join(
             path.dirname(url.fileURLToPath(import.meta.url)),
-            "../../../config/config.json5"
+            "../../../config",
+            file
         )
         const config = await fs.promises
             .readFile(configPath, "utf-8")
             .then(json5 => JSON5.parse(json5))
             .catch((e: Error) => {
-                this.client.logger.error(
-                    `Failed to read config/config.json5: ${e.message}`
-                )
+                this.client.logger.error(`Failed to read config/${file}: ${e.message}`)
                 process.exit(1)
             })
         for (const [key, value] of Object.entries(config))
             if ((this as Record<string, unknown>)[key] !== null)
                 (this as Record<string, unknown>)[key] = value
         for (const [key, value] of Object.entries(process.env)) {
-            if (key in this.envBindings) {
+            if (file === "config.json5" && key in this.envBindings) {
                 const replacer = `function(self, v) {${this.envBindings[key]} = v}`
                 const wrap = (s: string) => `{ return ${s} };`
                 const assigner = new Function(wrap(replacer))

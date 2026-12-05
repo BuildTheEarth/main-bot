@@ -1,6 +1,9 @@
 
 # Installation
 
+For PR review, use the [shared Discord test environment](docs/test-environment.md).
+Reviewers only need a Discord invite and the appropriate test roles.
+
   
 
 This document will walk you though the installation process for both Windows and Linux].

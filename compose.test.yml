@@ -1,0 +1,40 @@
+name: main-bot-test
+
+services:
+  bot:
+    image: ${TEST_BOT_IMAGE:-main-bot:test}
+    command: ["sh", "-ec", "node scripts/prepare-test-config.cjs && exec node dist/index.js"]
+    environment:
+      TEST_BOT_CONFIG: ${TEST_BOT_CONFIG:-}
+      TEST_DISCORD_APPLICATION_ID: ${TEST_DISCORD_APPLICATION_ID:-}
+      TEST_DISCORD_TOKEN: ${TEST_DISCORD_TOKEN:?Set TEST_DISCORD_TOKEN in Infisical}
+      TEST_DB_PASSWORD: "${TEST_DB_PASSWORD:?}"
+    depends_on:
+      test-db:
+        condition: service_healthy
+    networks: [discord, database]
+
+  test-db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_DATABASE: main_bot_test
+      MARIADB_USER: main_bot_test
+      MARIADB_PASSWORD: "${TEST_DB_PASSWORD:?}"
+      MARIADB_ROOT_PASSWORD: "${TEST_DB_ADMIN_PASSWORD:?}"
+      MARIADB_ROOT_HOST: localhost
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [database]
+    volumes:
+      - test-data:/var/lib/mysql
+
+networks:
+  discord:
+  database:
+    internal: true
+
+volumes:
+  test-data:

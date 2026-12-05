@@ -6,7 +6,35 @@ jobs:
     tsc:
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@v2
-            - uses: actions/setup-node@v2
-            - run: npm i
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: '24'
+                  cache: npm
+            - run: npm ci
             - run: npm start build
+            - run: node --test tests/test-config.test.cjs
+    test-container:
+        runs-on: ubuntu-latest
+        env:
+            TEST_BOT_CONFIG: '{}'
+            TEST_DISCORD_TOKEN: placeholder
+            TEST_DB_PASSWORD: fixture-schema-password
+            TEST_DB_ADMIN_PASSWORD: fixture-admin-password
+        steps:
+            - uses: actions/checkout@v4
+            - run: docker build -t main-bot:test .
+            - run: docker run --rm main-bot:test node --test tests/test-config.test.cjs
+            - name: Check database import with the schema account
+              run: |
+                  docker compose -f compose.test.yml up -d --wait --wait-timeout 120 test-db
+                  result=$(docker compose -f compose.test.yml exec -T test-db sh -ec \
+                      'MYSQL_PWD="$MARIADB_PASSWORD" exec mariadb --skip-column-names --user="$MARIADB_USER" "$MARIADB_DATABASE"' <<'SQL'
+                  CREATE TABLE legacy_fixture (id INT NOT NULL PRIMARY KEY);
+                  INSERT INTO legacy_fixture VALUES (17);
+                  SELECT id FROM legacy_fixture;
+                  SQL
+                  )
+                  test "$result" = 17
+            - if: always()
+              run: docker compose -f compose.test.yml down --volumes
