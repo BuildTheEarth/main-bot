@@ -1,5 +1,19 @@
 # Discord test environment
 
+## Deploy from testing to development
+
+**Build The Earth Testing** is the dedicated bot for `#main-testing` and `#staff-testing` in BTE Development Hub. Run this from a clean checkout of the reviewed commit on the Docker host. Use PowerShell 7, Docker Compose, and an authenticated Infisical CLI. Set `TEST_DISCORD_APPLICATION_ID` and the test secrets in the dedicated Infisical project described below.
+
+```powershell
+pwsh -File scripts/deploy-testing.ps1 -Repository BuildTheEarth/main-bot -InfisicalProjectId '<test project ID>'
+```
+
+For the owner's fork, use `-Repository Jasupa/main-bte-bot`. For the dedicated project using its Development environment, add `-InfisicalEnvironment dev`. The deploying account needs permission to push to that repository's `testing` and `development` branches. The command can create those branches on first use.
+
+The command pushes the selected commit to `testing`, builds its image, runs the existing config checks and starts the test bot using Infisical. It advances `development` to the same commit only after the bot registers its commands and reports ready in Discord. Both branch updates are fast-forward only. Production still follows the separate release process from `main`.
+
+Reviewers can use both test channels directly while the operator keeps the host running. The test database uses a persistent volume and can be reset or restored by the operator following the procedure below.
+
 ## Local Suggestion Panel test with your own bot
 
 The local profile uses [Main Testing](https://discord.com/channels/706317564904472627/1578814768645668984) and [Staff Testing](https://discord.com/channels/706317564904472627/1578814927827763240). Both channels are in the same Discord server. The Main channel shows Main suggestions. The Staff channel can display both sources and run the weekly publication manually.
