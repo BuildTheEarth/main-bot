@@ -12,13 +12,13 @@ For the owner's fork, use `-Repository Jasupa/main-bte-bot`. For the dedicated p
 
 The command pushes the selected commit to `testing`, builds its image, runs the existing config checks and starts the test bot using Infisical. It advances `development` to the same commit only after the bot registers its commands and reports ready in Discord. Both branch updates are fast-forward only. Production still follows the separate release process from `main`.
 
-Members with **Testing Reviewer**, **Bot Developers** or **Administrators** access can use both Dev Hub test channels while the operator keeps the host running. The test database uses a persistent volume and can be reset or restored by the operator following the procedure below.
+Members with **Bot Developers** or **Administrators** access can use both Dev Hub test channels while the operator keeps the host running. The test database uses a persistent volume and can be reset or restored by the operator following the procedure below.
 
 ## Local Suggestion Panel test with your own bot
 
 The local profile uses [Main Testing](https://discord.com/channels/706317564904472627/1578814768645668984) and [Staff Testing](https://discord.com/channels/706317564904472627/1578814927827763240). Both channels are in the same Discord server. The Main channel shows Main suggestions. The Staff channel can display both sources and run the weekly publication manually.
 
-1. Use a dedicated test application from your own Discord Developer Portal account. Ask a server administrator to install it with the `bot` and `applications.commands` scopes. Grant the bot View Channel, Send Messages, Read Message History, Embed Links, Create Public Threads, Send Messages in Threads, Manage Threads, and Add Reactions in both test channels. Create a **Testing Reviewer** role with no server-wide permissions. In both test channels deny View Channel for `@everyone` and grant the allowed roles View Channel, Send Messages, Read Message History, and Use Application Commands. Server staff can grant Testing Reviewer to members who volunteer to review. The preview checks the configured roles on every interaction. This mode only needs the standard Guilds gateway intent.
+1. Use a dedicated test application from your own Discord Developer Portal account. Ask a server administrator to install it with the `bot` and `applications.commands` scopes. Grant the bot View Channel, Send Messages, Read Message History, Embed Links, Create Public Threads, Send Messages in Threads, Manage Threads, and Add Reactions in both test channels. Deny View Channel for `@everyone` and grant **Bot Developers** and **Administrators** View Channel, Send Messages, Read Message History, and Use Application Commands. The preview checks the configured roles on every interaction. This mode only needs the standard Guilds gateway intent.
 2. In your Infisical `test` environment under `/main-bot`, set `TEST_DISCORD_APPLICATION_ID` to your application's ID, `TEST_DISCORD_REVIEWER_ROLE_IDS` to a comma-separated list of allowed roles, and `TEST_DISCORD_TOKEN` to your bot token. Add separate generated passwords as `TEST_DB_PASSWORD` and `TEST_DB_ADMIN_PASSWORD`. The channel IDs are already in the [local profile](../config/_local-suggestion-test.json5). The dedicated Main Bot Test project uses its `dev` environment for this setup, so use `--env=dev` with that project.
 3. From the PR preview checkout, run these commands in PowerShell with a working Docker engine and an authenticated Infisical CLI. `docker info` should report the Linux server before you start. Repeat the build and `up` after changing local code.
 
@@ -101,7 +101,7 @@ ALTER USER 'main_bot_reviewer'@'%' IDENTIFIED BY '<reviewer-password>';
 GRANT ALL PRIVILEGES ON `main_bot_test`.* TO 'main_bot_reviewer'@'%';
 ```
 
-Give the reviewer password privately only to people with an approved reviewer role, or use a separate reviewer-only Infisical folder. Discord roles control the bot and channel access. The host operator also grants and revokes SQL access. If reviewers share a login, rotate its password when someone loses access. The account can create, edit and drop tables in `main_bot_test`. The application and root credentials stay with the operator.
+Give the reviewer password privately only to approved Bot Developers and Administrators who need SQL access, or grant their Infisical identities read access to a folder containing only that password. Discord roles control the bot and channel access. Infisical access is assigned separately, and the host operator controls SQL access. If reviewers share a login, rotate its password when someone loses access. The account can create, edit and drop tables in `main_bot_test`. The application and root credentials stay with the operator.
 
 ### Reviewer connection strings
 
