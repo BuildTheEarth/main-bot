@@ -91,9 +91,37 @@ Look for `Connected to database`, `Logged in to Discord`, and `Loaded interactio
 
 ## Admin access and an old database
 
-Grant database testers host access through the project’s usual access mechanism, or have the operator run their reset and restore. The schema account can change or drop tables in `main_bot_test`. Keep the instance administrator credential in Infisical for operations that require it. MariaDB uses the passwords on initial volume creation. For an existing volume, rotate the MariaDB accounts before updating Infisical, or recreate the disposable volume.
+The host operator manages the test instance and uses `TEST_DB_ADMIN_PASSWORD` for MariaDB administration. Give a reviewer a separate login scoped to `main_bot_test`, or have the operator run resets and restores on request. MariaDB uses the Compose passwords on initial volume creation. When rotating the bot or instance admin password, change the existing MariaDB account as well as its Infisical value.
 
-A reviewer with access to the Compose host can run `test_compose exec test-db mariadb --user=main_bot_test --password main_bot_test` and enter `TEST_DB_PASSWORD` from Infisical. The host operator can use `test_compose exec test-db mariadb --user=root --password` with `TEST_DB_ADMIN_PASSWORD` for instance administration.
+The host operator opens an admin session with `test_compose exec test-db mariadb --user=root --password`. To give a reviewer an independent account, generate a unique hexadecimal password for them and run the following there. Replace `<reviewer-password>` with the generated value. Repeat this step after recreating the database volume.
+
+```sql
+CREATE USER IF NOT EXISTS 'main_bot_reviewer'@'%' IDENTIFIED BY '<reviewer-password>';
+ALTER USER 'main_bot_reviewer'@'%' IDENTIFIED BY '<reviewer-password>';
+GRANT ALL PRIVILEGES ON `main_bot_test`.* TO 'main_bot_reviewer'@'%';
+```
+
+Share the reviewer password privately or store it as `TEST_DB_REVIEWER_PASSWORD` in a separate reviewer-only Infisical folder. The reviewer can create, edit and drop tables in `main_bot_test` with that account. The application and root credentials stay with the operator.
+
+### Reviewer connection strings
+
+The default Compose file keeps MariaDB inside Docker. To allow remote SQL clients on a shared host, the operator runs Compose with the optional loopback override. From the same authenticated shell as above:
+
+```bash
+infisical secrets-manager run --projectId="$INFISICAL_PROJECT_ID" --env="$INFISICAL_ENVIRONMENT" --path=/main-bot -- \
+    docker compose -f compose.test.yml -f compose.test-review.yml up -d --wait test-db
+```
+
+On a host that provides reviewer access, pass `-EnableReviewerDatabaseAccess` on each deploy to keep the loopback binding. The reviewer uses their existing SSH tunnel access to the test host. The port stays bound to the host's loopback interface. Anyone testing directly on the host can use the same local address without the tunnel.
+
+```bash
+ssh -N -L 127.0.0.1:13306:127.0.0.1:13306 <ssh-user>@<test-host>
+mariadb --host=127.0.0.1 --port=13306 --user=main_bot_reviewer --password main_bot_test
+```
+
+For a GUI client, use host `127.0.0.1`, port `13306`, database `main_bot_test`, username `main_bot_reviewer` and the privately shared password. If the client accepts a URL, fill in the password in `mysql://main_bot_reviewer:<url-encoded-reviewer-password>@127.0.0.1:13306/main_bot_test`. Percent-encode reserved characters in the password. If the host uses a different port, set `TEST_DB_REVIEW_PORT` when starting the override and update the right-hand port in the SSH command.
+
+### Legacy database restore
 
 Use a sanitized SQL dump with secrets, personal data and pending effects such as reminders or punishments removed. Keep the legacy schema and representative records. Export the dump without `CREATE DATABASE`, `USE`, or cross-schema statements, and remap Discord IDs where an end-to-end feature needs them. Keep the source dump outside the checkout. The bot applies TypeORM schema synchronization during startup, so load the snapshot before starting the bot.
 

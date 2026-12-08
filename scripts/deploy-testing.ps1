@@ -5,7 +5,8 @@ param(
     [string]$Repository,
 
     [string]$InfisicalProjectId = $env:INFISICAL_PROJECT_ID,
-    [string]$InfisicalEnvironment = 'test'
+    [string]$InfisicalEnvironment = 'test',
+    [switch]$EnableReviewerDatabaseAccess
 )
 
 $ErrorActionPreference = 'Stop'
@@ -41,7 +42,9 @@ try {
     $inject = @('secrets-manager', 'run', "--projectId=$InfisicalProjectId", "--env=$InfisicalEnvironment", '--path=/main-bot', '--')
     $checkApp = 'if (!/^\d{17,20}$/.test(process.env.TEST_DISCORD_APPLICATION_ID ?? "")) throw new Error("Set TEST_DISCORD_APPLICATION_ID in the test project.");'
     infisical @inject docker run --rm --env TEST_DISCORD_APPLICATION_ID --entrypoint node $env:TEST_BOT_IMAGE -e $checkApp
-    infisical @inject docker compose -f compose.test.yml up -d --wait --wait-timeout 90
+    $compose = @('-f', 'compose.test.yml')
+    if ($EnableReviewerDatabaseAccess) { $compose += @('-f', 'compose.test-review.yml') }
+    infisical @inject docker compose @compose up -d --wait --wait-timeout 90
 
     $container = docker ps -aq --filter 'label=com.docker.compose.project=main-bot-test' --filter 'label=com.docker.compose.service=bot'
     if (@($container).Count -ne 1 -or !$container) { throw 'Expected one testing bot container.' }

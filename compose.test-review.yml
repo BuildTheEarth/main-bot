@@ -1,0 +1,9 @@
+services:
+  test-db:
+    ports:
+      - "127.0.0.1:${TEST_DB_REVIEW_PORT:-13306}:3306"
+    networks:
+      - review
+
+networks:
+  review:
