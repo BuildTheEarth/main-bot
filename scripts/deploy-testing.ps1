@@ -40,8 +40,8 @@ try {
     docker run --rm --entrypoint node $env:TEST_BOT_IMAGE --test tests/test-config.test.cjs
 
     $inject = @('secrets-manager', 'run', "--projectId=$InfisicalProjectId", "--env=$InfisicalEnvironment", '--path=/main-bot', '--')
-    $checkApp = 'if (!/^\d{17,20}$/.test(process.env.TEST_DISCORD_APPLICATION_ID ?? "")) throw new Error("Set TEST_DISCORD_APPLICATION_ID in the test project.");'
-    infisical @inject docker run --rm --env TEST_DISCORD_APPLICATION_ID --entrypoint node $env:TEST_BOT_IMAGE -e $checkApp
+    $checkProfile = 'if (!/^\d{17,20}$/.test(process.env.TEST_DISCORD_APPLICATION_ID ?? "")) throw new Error("Set TEST_DISCORD_APPLICATION_ID."); if ((process.env.TEST_DISCORD_REVIEWER_ROLE_IDS ?? "").split(",").some(id => !/^\d{17,20}$/.test(id.trim()))) throw new Error("Set TEST_DISCORD_REVIEWER_ROLE_IDS.");'
+    infisical @inject docker run --rm --env TEST_DISCORD_APPLICATION_ID --env TEST_DISCORD_REVIEWER_ROLE_IDS --entrypoint node $env:TEST_BOT_IMAGE -e $checkProfile
     $compose = @('-f', 'compose.test.yml')
     if ($EnableReviewerDatabaseAccess) { $compose += @('-f', 'compose.test-review.yml') }
     infisical @inject docker compose @compose up -d --wait --wait-timeout 90
