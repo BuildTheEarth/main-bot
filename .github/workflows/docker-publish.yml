@@ -10,20 +10,24 @@ jobs:
 
   build:
 
-    if: github.event_name == 'push'
     runs-on: ubuntu-latest
 
     steps:
     - uses: actions/checkout@v2
-    - name: Docker login
-      env:
-        DOCKER_USER: ${{secrets.DOCKER_USER}}
-        DOCKER_PASSWORD: ${{secrets.DOCKER_PASSWORD}}
-      run: |
-        docker login -u $DOCKER_USER -p $DOCKER_PASSWORD
+      with:
+        persist-credentials: false
     - name: Build the Docker image
       run: docker build . --file Dockerfile --tag buildtheearth/main-bot:$(git rev-parse --short HEAD) --tag buildtheearth/main-bot:latest
+    - name: Docker login
+      if: github.event_name == 'push' && github.repository == 'BuildTheEarth/main-bot'
+      env:
+        DOCKER_USER: ${{ secrets.DOCKER_USER }}
+        DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
+      run: |
+        printf '%s' "$DOCKER_PASSWORD" | docker login --username "$DOCKER_USER" --password-stdin
     - name: Docker push tag
+      if: github.event_name == 'push' && github.repository == 'BuildTheEarth/main-bot'
       run: docker push buildtheearth/main-bot:$(git rev-parse --short HEAD)
     - name: Docker push latest
+      if: github.event_name == 'push' && github.repository == 'BuildTheEarth/main-bot'
       run: docker push buildtheearth/main-bot:latest
