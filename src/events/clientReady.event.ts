@@ -55,7 +55,6 @@ export default async function clientReady(this: BotClient): Promise<void> {
     for (const reminder of await Reminder.find()) await reminder.schedule(this)
     new Cron("0 0 * * *", () => BlunderTracker.inc(this))
     TeamPointsUser.registerDailyReset()
-    this.suggestionDashboard.scheduleWeeklyPublishing()
 
     if (this.customGuilds.main().features.includes("VANITY_URL")) {
         const current = await this.customGuilds.main().fetchVanityData()

@@ -59,7 +59,7 @@ export function validateFilters(filters: DashboardFilters): void {
         throw new Error("The start date must be on or before the end date.")
 }
 
-export function getWeeklyPeriod(now: Date): { from: string; to: string; monday: string } {
+export function getPreviousWeek(now: Date): { from: string; to: string } {
     const monday = new Date(now)
     monday.setUTCHours(0, 0, 0, 0)
     monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7))
@@ -69,8 +69,7 @@ export function getWeeklyPeriod(now: Date): { from: string; to: string; monday: 
     to.setUTCDate(to.getUTCDate() - 1)
     return {
         from: discordEpoch(from).slice(0, 10),
-        to: discordEpoch(to).slice(0, 10),
-        monday: discordEpoch(monday).slice(0, 10)
+        to: discordEpoch(to).slice(0, 10)
     }
 }
 

@@ -21,11 +21,10 @@ import { discordEpoch } from "../../util/discordEpoch.js"
 import { randomUUID } from "crypto"
 import type BotClient from "../BotClient.js"
 import BotGuildMember from "../discord/BotGuildMember.js"
-import SuggestionWeeklyMenu from "./SuggestionWeeklyMenu.js"
 import {
     DASHBOARD_STATUSES,
     createSuggestionQuery,
-    getWeeklyPeriod,
+    getPreviousWeek,
     SUGGESTION_DASHBOARD_PREFIX,
     DashboardFilters,
     validateFilters,
@@ -112,15 +111,7 @@ function inputRow(
 
 export default class SuggestionDashboard {
     private sessions = new Map<string, Session>()
-    private weeklyMenu: SuggestionWeeklyMenu
-
-    constructor(private client: BotClient) {
-        this.weeklyMenu = new SuggestionWeeklyMenu(client)
-    }
-
-    scheduleWeeklyPublishing(): void {
-        if (!this.getConfigurationError()) this.weeklyMenu.schedule()
-    }
+    constructor(private client: BotClient) {}
 
     private canViewStaffSuggestions(interaction: Interaction): boolean {
         return (
@@ -129,12 +120,8 @@ export default class SuggestionDashboard {
         )
     }
 
-    private async canUseDashboard(
-        interaction: Interaction,
-        publish = false
-    ): Promise<boolean> {
+    private async canUseDashboard(interaction: Interaction): Promise<boolean> {
         if (!interaction.member || !interaction.guildId) return false
-        if (publish && !this.canViewStaffSuggestions(interaction)) return false
         if (
             interaction.guildId !== this.client.config.guilds.main &&
             interaction.guildId !== this.client.config.guilds.staff
@@ -153,52 +140,28 @@ export default class SuggestionDashboard {
         )
     }
 
-    private getConfigurationError(): string | null {
-        if (
-            this.client.config.suggestionDashboard?.enabled === false ||
-            !this.client.config.suggestions?.main ||
-            !this.client.config.suggestions?.staff
-        )
-            return "The suggestion dashboard is not configured yet. Ask an Admin to set it up."
-        return null
-    }
-
-    async openDashboard(
-        interaction: ChatInputCommandInteraction,
-        publish = false
-    ): Promise<void> {
-        const error = this.getConfigurationError()
-        if (error || !(await this.canUseDashboard(interaction, publish))) {
+    async openDashboard(interaction: ChatInputCommandInteraction): Promise<void> {
+        const guildId = interaction.guildId
+        if (!guildId || !(await this.canUseDashboard(interaction))) {
             await interaction.reply({
-                content:
-                    error ||
-                    "The Main dashboard requires Builder+. Everyone in the Staff server can browse Main and Staff suggestions and publish weekly menus.",
+                content: this.client.messages.getMessage("noPerms", interaction.locale),
                 flags: MessageFlags.Ephemeral
             })
             return
         }
+
         await interaction.deferReply({ flags: MessageFlags.Ephemeral })
         try {
-            if (publish) {
-                const messageUrl = await this.weeklyMenu.publish()
-                await interaction.editReply({
-                    content: messageUrl
-                        ? `The weekly menu is ready: ${messageUrl}`
-                        : "The weekly update is already being processed. Please try again shortly."
-                })
-            } else {
-                const [id, session] = this.createSession(
-                    interaction.user.id,
-                    interaction.guildId || "",
-                    this.canViewStaffSuggestions(interaction)
-                )
-                await interaction.editReply(await this.renderSession(id, session))
-            }
+            const [id, session] = this.createSession(
+                interaction.user.id,
+                guildId,
+                this.canViewStaffSuggestions(interaction)
+            )
+            await interaction.editReply(await this.renderSession(id, session))
         } catch (error) {
             this.client.logger.error(`Suggestion dashboard: ${String(error)}`)
             await interaction.editReply({
-                content:
-                    "The dashboard could not be loaded. Ask an Admin to check the database and bot channel permissions.",
+                content: "The dashboard could not be loaded. Please try again later.",
                 embeds: [],
                 components: []
             })
@@ -244,7 +207,7 @@ export default class SuggestionDashboard {
         session.from = ""
         session.to = ""
         if (period === "week") {
-            const { from, to } = getWeeklyPeriod(now)
+            const { from, to } = getPreviousWeek(now)
             session.from = from
             session.to = to
         }
@@ -358,34 +321,20 @@ export default class SuggestionDashboard {
         )
             return
         try {
-            const error = this.getConfigurationError()
-            if (error || !(await this.canUseDashboard(interaction))) {
+            if (!(await this.canUseDashboard(interaction))) {
                 await interaction.reply({
-                    content: error || "You do not have access to this dashboard.",
+                    content: this.client.messages.getMessage(
+                        "noPerms",
+                        interaction.locale
+                    ),
                     flags: MessageFlags.Ephemeral
                 })
                 return
             }
             this.removeExpiredSessions()
-            const [id, action, end] = interaction.customId
+            const [id, action] = interaction.customId
                 .slice(SUGGESTION_DASHBOARD_PREFIX.length)
                 .split(":")
-            if (interaction.isButton() && (id === "open" || id === "week")) {
-                await interaction.deferReply({ flags: MessageFlags.Ephemeral })
-                const [key, session] = this.createSession(
-                    interaction.user.id,
-                    interaction.guildId || "",
-                    this.canViewStaffSuggestions(interaction)
-                )
-                if (id === "week") {
-                    session.from = action
-                    session.to = end
-                    session.period = "custom"
-                    validateFilters(session)
-                }
-                await interaction.editReply(await this.renderSession(key, session))
-                return
-            }
             const session = this.sessions.get(id)
             if (
                 !session ||
@@ -394,7 +343,7 @@ export default class SuggestionDashboard {
             ) {
                 await interaction.reply({
                     content:
-                        "This menu has expired, the bot has restarted, or the menu belongs to someone else. Open a new menu from the weekly post or /suggestion-dashboard.",
+                        "This dashboard session is no longer available to you. Open a new one with /suggestion-dashboard.",
                     flags: MessageFlags.Ephemeral
                 })
                 return
