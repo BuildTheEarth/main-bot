@@ -1,5 +1,5 @@
 import Suggestion from "../entities/Suggestion.entity.js"
-import { hexToNum, noop, truncateString } from "@buildtheearth/bot-utils"
+import { noop, truncateString } from "@buildtheearth/bot-utils"
 import { isSuggestInfo } from "../typings/InteractionInfo.js"
 import {
     ModalSubmitInteraction,
@@ -51,23 +51,19 @@ export default async function createSuggestion(
             const subsuggestions = await Suggestion.find({
                 where: { extends: extend.number, staff }
             })
-            const identifiers = await Promise.all(
-                subsuggestions.map(suggestion => suggestion.getIdentifier())
-            )
-            if (
-                identifiers.some(value => value === `${extend.number}${extend.extension}`)
-            )
-                error = client.messages.getMessage(
-                    "alreadyExistsSubsuggestion",
-                    interaction.locale
-                )
+            const requestedIdentifier = `${extend.number}${extend.extension}`
+            for (const subsuggestion of subsuggestions) {
+                if ((await subsuggestion.getIdentifier()) === requestedIdentifier) {
+                    error = client.messages.getMessage(
+                        "alreadyExistsSubsuggestion",
+                        interaction.locale
+                    )
+                    break
+                }
+            }
         }
         if (error) {
-            await interaction.editReply({
-                embeds: [
-                    { description: error, color: hexToNum(client.config.colors.error) }
-                ]
-            })
+            await client.response.sendError(interaction, error)
             return
         }
 
@@ -117,14 +113,7 @@ export default async function createSuggestion(
         }
         await suggestion.save()
 
-        await interaction.editReply({
-            embeds: [
-                {
-                    description: "Suggestion created!",
-                    color: hexToNum(client.config.colors.success)
-                }
-            ]
-        })
+        await client.response.sendSuccess(interaction, "Suggestion created!", true)
         try {
             await suggestionMessage.react(client.config.emojis.upvote)
             await suggestionMessage.react(client.config.emojis.downvote)
@@ -135,12 +124,7 @@ export default async function createSuggestion(
         client.logger.error(`Suggestion submission failed: ${String(error)}`)
         const content =
             "Could not finish creating your suggestion. Check the suggestions channel before trying again."
-        if (interaction.deferred || interaction.replied) {
-            await interaction.editReply({ content }).catch(noop)
-        } else {
-            await interaction
-                .reply({ content, flags: MessageFlags.Ephemeral })
-                .catch(noop)
-        }
+        if (!interaction.replied)
+            await client.response.sendError(interaction, content).catch(noop)
     }
 }

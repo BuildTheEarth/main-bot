@@ -20,11 +20,10 @@ jobs:
       run: docker build . --file Dockerfile --tag buildtheearth/main-bot:$(git rev-parse --short HEAD) --tag buildtheearth/main-bot:latest
     - name: Docker login
       if: github.event_name == 'push' && github.repository == 'BuildTheEarth/main-bot'
-      env:
-        DOCKER_USER: ${{ secrets.DOCKER_USER }}
-        DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
-      shell: bash
-      run: docker login --username "$DOCKER_USER" --password-stdin <<< "$DOCKER_PASSWORD"
+      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      with:
+        username: ${{ secrets.DOCKER_USER }}
+        password: ${{ secrets.DOCKER_PASSWORD }}
     - name: Docker push tag
       if: github.event_name == 'push' && github.repository == 'BuildTheEarth/main-bot'
       run: docker push buildtheearth/main-bot:$(git rev-parse --short HEAD)
