@@ -51,6 +51,7 @@ export default class ConfigManager {
     logging!: LoggingConfig
     guilds!: GuildCategories
     suggestions!: GuildCategories & { discussion: GuildCategories }
+    suggestionDashboard?: { enabled?: boolean }
     suggestionOffset!: GuildCategories<number>
     reactionRoles!: ReactionRole
     images!: ImagesConfig
