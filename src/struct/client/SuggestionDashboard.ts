@@ -21,17 +21,13 @@ import { discordEpoch } from "../../util/discordEpoch.js"
 import { randomUUID } from "crypto"
 import type BotClient from "../BotClient.js"
 import BotGuildMember from "../discord/BotGuildMember.js"
+import Suggestion, { SuggestionFilters } from "../../entities/Suggestion.entity.js"
 import {
-    DASHBOARD_STATUSES,
-    createSuggestionQuery,
-    getPreviousWeek,
-    SUGGESTION_DASHBOARD_PREFIX,
-    DashboardFilters,
-    validateFilters,
-    discordDateRange
-} from "../../util/suggestionDashboard.util.js"
+    formatSuggestionDateRange,
+    getPreviousWeek
+} from "../../util/suggestionDates.util.js"
 
-interface Session extends DashboardFilters {
+interface Session extends SuggestionFilters {
     guildId: string
     canViewStaff: boolean
     owner: string
@@ -41,9 +37,19 @@ interface Session extends DashboardFilters {
     busy: boolean
 }
 
-const PAGE_SIZE = 5
-const SESSION_TTL = 30 * 60 * 1000
-const periods: Record<string, string> = {
+const STATUS_LABELS: Record<string, string> = {
+    "all": "All statuses",
+    "open": "Unanswered",
+    "in-progress": "In Progress",
+    "approved": "Approved",
+    "denied": "Rejected",
+    "information": "More information needed",
+    "forwarded": "Forwarded",
+    "duplicate": "Duplicate",
+    "invalid": "Invalid"
+}
+
+const DATE_PERIODS: Record<string, string> = {
     "all": "All dates",
     "week": "Previous calendar week",
     "7": "Last 7 days",
@@ -51,6 +57,7 @@ const periods: Record<string, string> = {
     "90": "Last 90 days",
     "custom": "Custom date range"
 }
+
 function escapeSuggestionText(text: string, length: number): string {
     return truncateString(escapeMarkdown(text).replace(/@/g, "@\u200b"), length)
 }
@@ -64,7 +71,7 @@ function selectRow(
 ) {
     return new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
         new StringSelectMenuBuilder()
-            .setCustomId(`${SUGGESTION_DASHBOARD_PREFIX}${id}:${action}`)
+            .setCustomId(`${SuggestionDashboard.INTERACTION_PREFIX}${id}:${action}`)
             .setPlaceholder(placeholder)
             .addOptions(
                 Object.entries(options).map(([value, label]) => ({
@@ -84,7 +91,7 @@ function button(
     style = ButtonStyle.Secondary
 ) {
     return new ButtonBuilder()
-        .setCustomId(`${SUGGESTION_DASHBOARD_PREFIX}${id}:${action}`)
+        .setCustomId(`${SuggestionDashboard.INTERACTION_PREFIX}${id}:${action}`)
         .setLabel(label)
         .setStyle(style)
         .setDisabled(disabled)
@@ -110,6 +117,9 @@ function inputRow(
 }
 
 export default class SuggestionDashboard {
+    static readonly INTERACTION_PREFIX = "sugd:"
+    private static readonly SESSION_TTL = 30 * 60 * 1000
+
     private sessions = new Map<string, Session>()
     constructor(private client: BotClient) {}
 
@@ -182,7 +192,7 @@ export default class SuggestionDashboard {
             canViewStaff,
             owner,
             page: 0,
-            expires: Date.now() + SESSION_TTL,
+            expires: Date.now() + SuggestionDashboard.SESSION_TTL,
             period: "all",
             query: "",
             status: "all",
@@ -219,25 +229,51 @@ export default class SuggestionDashboard {
         session.page = 0
     }
 
+    private validateFilters(filters: SuggestionFilters): void {
+        if (
+            filters.query.length > 200 ||
+            !Object.hasOwn(STATUS_LABELS, filters.status) ||
+            !["all", "main", "staff"].includes(filters.source)
+        )
+            throw new Error("Invalid search filter.")
+        for (const date of [filters.from, filters.to]) {
+            if (!date) continue
+            const parsed = new Date(date)
+            if (
+                !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+                date < "2000-01-01" ||
+                date > "2100-12-31" ||
+                Number.isNaN(parsed.getTime()) ||
+                discordEpoch(parsed).slice(0, 10) !== date
+            )
+                throw new Error("Enter a valid date as YYYY-MM-DD (2000–2100).")
+        }
+        if (filters.from && filters.to && filters.from > filters.to)
+            throw new Error("The start date must be on or before the end date.")
+    }
+
     private async renderSession(id: string, session: Session) {
-        const query = createSuggestionQuery({
+        const pageSize = 5
+        const filters: SuggestionFilters = {
             ...session,
             source: session.canViewStaff ? session.source : "main"
-        })
+        }
+        this.validateFilters(filters)
+        const query = Suggestion.createFilteredQuery(filters)
         const total = await query.getCount()
-        const pages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+        const pages = Math.max(1, Math.ceil(total / pageSize))
         session.page = Math.max(0, Math.min(pages - 1, session.page))
         const rows = await query
-            .skip(session.page * PAGE_SIZE)
-            .take(PAGE_SIZE)
+            .skip(session.page * pageSize)
+            .take(pageSize)
             .getMany()
-        const range = discordDateRange(session)
+        const range = formatSuggestionDateRange(session.from, session.to)
         const search = session.query
             ? `Search: **${escapeSuggestionText(session.query, 200)}**`
             : "Newest suggestions first."
         const page = `Page ${session.page + 1}/${pages}`
         const footer = `${page} · Only visible to you · Session expires after 30 minutes of inactivity`
-        const heading = `**${total} suggestions** · ${DASHBOARD_STATUSES[session.status]}`
+        const heading = `**${total} suggestions** · ${STATUS_LABELS[session.status]}`
         const embed = new EmbedBuilder()
             .setColor(hexToNum(this.client.config.colors.info))
             .setTitle(
@@ -250,8 +286,7 @@ export default class SuggestionDashboard {
         for (const suggestion of rows) {
             const number = await suggestion.getIdentifier()
             const source = suggestion.staff ? "Staff" : "Main"
-            const status =
-                DASHBOARD_STATUSES[suggestion.status || "open"] || suggestion.status
+            const status = STATUS_LABELS[suggestion.status || "open"] || suggestion.status
             const title = escapeSuggestionText(suggestion.title, 190)
             const body = escapeSuggestionText(suggestion.body, 350) || "No description."
             const date = formatTimestamp(suggestion.createdAt)
@@ -270,8 +305,8 @@ export default class SuggestionDashboard {
             content: "",
             embeds: [embed],
             components: [
-                selectRow(id, "status", "Status", DASHBOARD_STATUSES, session.status),
-                selectRow(id, "period", "Date", periods, session.period),
+                selectRow(id, "status", "Status", STATUS_LABELS, session.status),
+                selectRow(id, "period", "Date", DATE_PERIODS, session.period),
                 selectRow(
                     id,
                     "source",
@@ -295,7 +330,7 @@ export default class SuggestionDashboard {
 
     private buildSearchModal(id: string, session: Session) {
         return new ModalBuilder()
-            .setCustomId(`${SUGGESTION_DASHBOARD_PREFIX}${id}:filters`)
+            .setCustomId(`${SuggestionDashboard.INTERACTION_PREFIX}${id}:filters`)
             .setTitle("Search and filter suggestions")
             .addComponents(
                 inputRow(
@@ -317,7 +352,7 @@ export default class SuggestionDashboard {
                 interaction.isStringSelectMenu() ||
                 interaction.isModalSubmit()
             ) ||
-            !interaction.customId.startsWith(SUGGESTION_DASHBOARD_PREFIX)
+            !interaction.customId.startsWith(SuggestionDashboard.INTERACTION_PREFIX)
         )
             return
         try {
@@ -333,7 +368,7 @@ export default class SuggestionDashboard {
             }
             this.removeExpiredSessions()
             const [id, action] = interaction.customId
-                .slice(SUGGESTION_DASHBOARD_PREFIX.length)
+                .slice(SuggestionDashboard.INTERACTION_PREFIX.length)
                 .split(":")
             const session = this.sessions.get(id)
             if (
@@ -358,7 +393,7 @@ export default class SuggestionDashboard {
             }
             session.canViewStaff = this.canViewStaffSuggestions(interaction)
             if (!session.canViewStaff) session.source = "main"
-            session.expires = Date.now() + SESSION_TTL
+            session.expires = Date.now() + SuggestionDashboard.SESSION_TTL
             if (
                 (interaction.isButton() && action === "search") ||
                 (interaction.isStringSelectMenu() &&
@@ -423,7 +458,7 @@ export default class SuggestionDashboard {
             next.to = interaction.fields.getTextInputValue("to").trim()
             next.period = next.from || next.to ? "custom" : "all"
             next.page = 0
-            validateFilters(next)
+            this.validateFilters(next)
             if (
                 next.from === current.from &&
                 next.to === current.to &&
@@ -482,14 +517,14 @@ export default class SuggestionDashboard {
                 next.source = value as Session["source"]
                 break
             case "period":
-                if (!Object.hasOwn(periods, value) || value === "custom")
+                if (!Object.hasOwn(DATE_PERIODS, value) || value === "custom")
                     throw new Error("Invalid period.")
                 this.setDatePeriod(next, value)
                 break
             default:
                 throw new Error("Invalid filter.")
         }
-        validateFilters(next)
+        this.validateFilters(next)
         next.page = 0
     }
 }

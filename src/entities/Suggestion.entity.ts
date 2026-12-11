@@ -30,6 +30,14 @@ export interface Identifier {
     extension: string | null
 }
 
+export interface SuggestionFilters {
+    query: string
+    status: string
+    source: "all" | "main" | "staff"
+    from: string
+    to: string
+}
+
 @typeorm.Entity({ name: "suggestions" })
 export default class Suggestion extends typeorm.BaseEntity {
     static ALPHABET = "abcdefghijklmnopqrstuvwxyz"
@@ -84,6 +92,38 @@ export default class Suggestion extends typeorm.BaseEntity {
 
     @SnowflakeColumn({ nullable: true })
     deleter?: string
+
+    static createFilteredQuery(
+        filters: SuggestionFilters
+    ): typeorm.SelectQueryBuilder<Suggestion> {
+        const query = this.getRepository().createQueryBuilder("s")
+        if (filters.query) {
+            const search = filters.query
+                .toLowerCase()
+                .replace(/[!%_]/g, char => `!${char}`)
+            query.andWhere(
+                "(LOWER(s.title) LIKE :query ESCAPE '!' OR LOWER(s.body) LIKE :query ESCAPE '!')",
+                { query: `%${search}%` }
+            )
+        }
+        if (filters.status === "open") {
+            query.andWhere("(s.status IS NULL OR s.status = '' OR s.status = 'open')")
+        } else if (filters.status !== "all") {
+            query.andWhere("s.status = :status", { status: filters.status })
+        }
+        if (filters.source !== "all")
+            query.andWhere("s.staff = :staff", { staff: filters.source === "staff" })
+        if (filters.from)
+            query.andWhere("s.created_at >= :from", {
+                from: new Date(filters.from)
+            })
+        if (filters.to) {
+            const until = new Date(filters.to)
+            until.setUTCDate(until.getUTCDate() + 1)
+            query.andWhere("s.created_at < :until", { until })
+        }
+        return query.orderBy("s.created_at", "DESC").addOrderBy("s.id", "DESC")
+    }
 
     static async findNumber(staff: boolean, client: BotClient): Promise<number> {
         const field = staff ? "staff" : "main"
