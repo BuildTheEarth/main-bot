@@ -10,16 +10,21 @@ jobs:
 
   build:
 
+    if: github.event_name == 'push' && github.repository == 'BuildTheEarth/main-bot'
     runs-on: ubuntu-latest
 
     steps:
     - uses: actions/checkout@v2
     - name: Docker login
       env:
-        DOCKER_USER: ${{secrets.DOCKER_USER}}
-        DOCKER_PASSWORD: ${{secrets.DOCKER_PASSWORD}}
+        DOCKER_USER: ${{ secrets.DOCKER_USER }}
+        DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
       run: |
-        docker login -u $DOCKER_USER -p $DOCKER_PASSWORD
+        if [ -z "$DOCKER_USER" ] || [ -z "$DOCKER_PASSWORD" ]; then
+          echo "::error::Set the DOCKER_USER and DOCKER_PASSWORD repository secrets for publishing."
+          exit 1
+        fi
+        printf '%s' "$DOCKER_PASSWORD" | docker login --username "$DOCKER_USER" --password-stdin
     - name: Build the Docker image
       run: docker build . --file Dockerfile --tag buildtheearth/main-bot:$(git rev-parse --short HEAD) --tag buildtheearth/main-bot:latest
     - name: Docker push tag
