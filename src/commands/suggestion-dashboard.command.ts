@@ -9,6 +9,6 @@ export default new Command({
     permission: globalThis.client.roles.SUGGESTION_DASHBOARD,
     args: [],
     async run(this: Command, client: BotClient, message: CommandMessage) {
-        await client.suggestionDashboard.openDashboard(message.message)
+        await client.suggestionDashboard.openDashboard(message)
     }
 })

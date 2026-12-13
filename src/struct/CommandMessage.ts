@@ -141,7 +141,9 @@ export default class CommandMessage {
         return
     }
 
-    async edit(payload: MessageOptions): Promise<CommandMessage> {
+    async edit(
+        payload: MessageOptions | InteractionEditReplyOptions
+    ): Promise<CommandMessage> {
         await this.message.editReply(payload as InteractionEditReplyOptions)
 
         return this
@@ -157,8 +159,10 @@ export default class CommandMessage {
         return false
     }
 
-    async continue(): Promise<CommandMessage> {
-        await this.message.deferReply()
+    async continue(ephemeral = false): Promise<CommandMessage> {
+        await this.message.deferReply(
+            ephemeral ? { flags: MessageFlags.Ephemeral } : undefined
+        )
         return this
     }
 

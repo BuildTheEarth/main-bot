@@ -1,31 +1,25 @@
 import {
     GuildMember,
-    ChatInputCommandInteraction,
-    ActionRowBuilder,
-    ButtonBuilder,
-    ButtonStyle,
-    EmbedBuilder,
     Interaction,
     ButtonInteraction,
     StringSelectMenuInteraction,
     ModalSubmitInteraction,
-    MessageFlags,
-    ModalBuilder,
-    StringSelectMenuBuilder,
-    TextInputBuilder,
-    TextInputStyle,
-    escapeMarkdown
+    MessageFlags
 } from "discord.js"
-import { formatTimestamp, hexToNum, noop, truncateString } from "@buildtheearth/bot-utils"
+import { noop } from "@buildtheearth/bot-utils"
 import { discordEpoch } from "../../util/discordEpoch.js"
 import { randomUUID } from "crypto"
 import type BotClient from "../BotClient.js"
 import BotGuildMember from "../discord/BotGuildMember.js"
 import Suggestion, { SuggestionFilters } from "../../entities/Suggestion.entity.js"
+import { getPreviousWeek } from "../../util/suggestionDates.util.js"
+import type CommandMessage from "../CommandMessage.js"
 import {
-    formatSuggestionDateRange,
-    getPreviousWeek
-} from "../../util/suggestionDates.util.js"
+    buildSuggestionDashboard,
+    buildSuggestionSearchModal,
+    DATE_PERIODS,
+    STATUS_LABELS
+} from "../../menus/suggestionDashboard.menu.js"
 
 interface Session extends SuggestionFilters {
     guildId: string
@@ -37,89 +31,11 @@ interface Session extends SuggestionFilters {
     busy: boolean
 }
 
-const STATUS_LABELS: Record<string, string> = {
-    "all": "All statuses",
-    "open": "Unanswered",
-    "in-progress": "In Progress",
-    "approved": "Approved",
-    "denied": "Rejected",
-    "information": "More information needed",
-    "forwarded": "Forwarded",
-    "duplicate": "Duplicate",
-    "invalid": "Invalid"
-}
-
-const DATE_PERIODS: Record<string, string> = {
-    "all": "All dates",
-    "week": "Previous calendar week",
-    "7": "Last 7 days",
-    "30": "Last 30 days",
-    "90": "Last 90 days",
-    "custom": "Custom date range"
-}
-
-function escapeSuggestionText(text: string, length: number): string {
-    return truncateString(escapeMarkdown(text).replace(/@/g, "@\u200b"), length)
-}
-
-function selectRow(
-    id: string,
-    action: string,
-    placeholder: string,
-    options: Record<string, string>,
-    selected: string
-) {
-    return new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
-        new StringSelectMenuBuilder()
-            .setCustomId(`${SuggestionDashboard.INTERACTION_PREFIX}${id}:${action}`)
-            .setPlaceholder(placeholder)
-            .addOptions(
-                Object.entries(options).map(([value, label]) => ({
-                    label,
-                    value,
-                    default: value === selected
-                }))
-            )
-    )
-}
-
-function button(
-    id: string,
-    action: string,
-    label: string,
-    disabled = false,
-    style = ButtonStyle.Secondary
-) {
-    return new ButtonBuilder()
-        .setCustomId(`${SuggestionDashboard.INTERACTION_PREFIX}${id}:${action}`)
-        .setLabel(label)
-        .setStyle(style)
-        .setDisabled(disabled)
-}
-
-function inputRow(
-    name: string,
-    label: string,
-    value: string,
-    placeholder: string,
-    length = 10
-) {
-    return new ActionRowBuilder<TextInputBuilder>().addComponents(
-        new TextInputBuilder()
-            .setCustomId(name)
-            .setLabel(label)
-            .setStyle(TextInputStyle.Short)
-            .setRequired(false)
-            .setMaxLength(length)
-            .setPlaceholder(placeholder)
-            .setValue(value)
-    )
-}
-
 export default class SuggestionDashboard {
     static readonly INTERACTION_PREFIX = "sugd:"
     private static readonly SESSION_TTL = 30 * 60 * 1000
 
+    // Filters and page state belong to the current session. Reopen the command after a restart.
     private sessions = new Map<string, Session>()
     constructor(private client: BotClient) {}
 
@@ -150,27 +66,25 @@ export default class SuggestionDashboard {
         )
     }
 
-    async openDashboard(interaction: ChatInputCommandInteraction): Promise<void> {
+    async openDashboard(message: CommandMessage): Promise<void> {
+        const interaction = message.message
         const guildId = interaction.guildId
         if (!guildId || !(await this.canUseDashboard(interaction))) {
-            await interaction.reply({
-                content: this.client.messages.getMessage("noPerms", interaction.locale),
-                flags: MessageFlags.Ephemeral
-            })
+            await message.sendErrorMessage("noPerms")
             return
         }
 
-        await interaction.deferReply({ flags: MessageFlags.Ephemeral })
+        await message.continue(true)
         try {
             const [id, session] = this.createSession(
                 interaction.user.id,
                 guildId,
                 this.canViewStaffSuggestions(interaction)
             )
-            await interaction.editReply(await this.renderSession(id, session))
+            await message.edit(await this.renderSession(id, session))
         } catch (error) {
             this.client.logger.error(`Suggestion dashboard: ${String(error)}`)
-            await interaction.editReply({
+            await message.edit({
                 content: "The dashboard could not be loaded. Please try again later.",
                 embeds: [],
                 components: []
@@ -267,82 +181,14 @@ export default class SuggestionDashboard {
             .skip(session.page * pageSize)
             .take(pageSize)
             .getMany()
-        const range = formatSuggestionDateRange(session.from, session.to)
-        const search = session.query
-            ? `Search: **${escapeSuggestionText(session.query, 200)}**`
-            : "Newest suggestions first."
-        const page = `Page ${session.page + 1}/${pages}`
-        const footer = `${page} · Only visible to you · Session expires after 30 minutes of inactivity`
-        const heading = `**${total} suggestions** · ${STATUS_LABELS[session.status]}`
-        const embed = new EmbedBuilder()
-            .setColor(hexToNum(this.client.config.colors.info))
-            .setTitle(
-                session.canViewStaff
-                    ? "Suggestion dashboard · Main & Staff"
-                    : "Suggestion dashboard · Main"
-            )
-            .setDescription([heading, range, search].join("\n"))
-            .setFooter({ text: footer })
-        for (const suggestion of rows) {
-            const number = await suggestion.getIdentifier()
-            const source = suggestion.staff ? "Staff" : "Main"
-            const status = STATUS_LABELS[suggestion.status || "open"] || suggestion.status
-            const title = escapeSuggestionText(suggestion.title, 190)
-            const body = escapeSuggestionText(suggestion.body, 350) || "No description."
-            const date = formatTimestamp(suggestion.createdAt)
-            const link = `[Open in Discord](${suggestion.getURL(this.client)})`
-            embed.addFields({
-                name: truncateString(`${source} #${number} · ${title}`, 256),
-                value: `${body}\n**${status}** · ${date} · ${link}`
-            })
-        }
-        if (!rows.length)
-            embed.addFields({
-                name: "No suggestions found",
-                value: "Adjust your filters or select Reset. Deleted suggestions are not shown."
-            })
-        return {
-            content: "",
-            embeds: [embed],
-            components: [
-                selectRow(id, "status", "Status", STATUS_LABELS, session.status),
-                selectRow(id, "period", "Date", DATE_PERIODS, session.period),
-                selectRow(
-                    id,
-                    "source",
-                    "Server",
-                    session.canViewStaff
-                        ? { all: "Main + Staff", main: "Main only", staff: "Staff only" }
-                        : { main: "Main only" },
-                    session.source
-                ),
-                new ActionRowBuilder<ButtonBuilder>().addComponents(
-                    button(id, "previous", "← Previous", session.page === 0),
-                    button(id, "next", "Next →", session.page >= pages - 1),
-                    button(id, "search", "Search / dates", false, ButtonStyle.Primary),
-                    button(id, "reset", "Reset"),
-                    button(id, "refresh", "Refresh")
-                )
-            ],
-            allowedMentions: { parse: [] as [] }
-        }
-    }
-
-    private buildSearchModal(id: string, session: Session) {
-        return new ModalBuilder()
-            .setCustomId(`${SuggestionDashboard.INTERACTION_PREFIX}${id}:filters`)
-            .setTitle("Search and filter suggestions")
-            .addComponents(
-                inputRow(
-                    "query",
-                    "Search title and description",
-                    session.query,
-                    "Search text",
-                    200
-                ),
-                inputRow("from", "From (inclusive)", session.from, "YYYY-MM-DD"),
-                inputRow("to", "To (inclusive)", session.to, "YYYY-MM-DD")
-            )
+        return buildSuggestionDashboard(
+            this.client,
+            `${SuggestionDashboard.INTERACTION_PREFIX}${id}`,
+            session,
+            rows,
+            total,
+            pages
+        )
     }
 
     async handleInteraction(interaction: Interaction): Promise<void> {
@@ -400,7 +246,12 @@ export default class SuggestionDashboard {
                     action === "period" &&
                     interaction.values[0] === "custom")
             ) {
-                await interaction.showModal(this.buildSearchModal(id, session))
+                await interaction.showModal(
+                    buildSuggestionSearchModal(
+                        `${SuggestionDashboard.INTERACTION_PREFIX}${id}`,
+                        session
+                    )
+                )
                 return
             }
             await this.updateSession(interaction, id, action, session)
