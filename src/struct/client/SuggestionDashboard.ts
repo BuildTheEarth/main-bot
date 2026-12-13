@@ -7,12 +7,11 @@ import {
     MessageFlags
 } from "discord.js"
 import { noop } from "@buildtheearth/bot-utils"
-import { discordEpoch } from "../../util/discordEpoch.js"
+import { discordEpoch, getPreviousUtcWeek } from "../../util/discordEpoch.js"
 import { randomUUID } from "crypto"
 import type BotClient from "../BotClient.js"
 import BotGuildMember from "../discord/BotGuildMember.js"
 import Suggestion, { SuggestionFilters } from "../../entities/Suggestion.entity.js"
-import { getPreviousWeek } from "../../util/suggestionDates.util.js"
 import type CommandMessage from "../CommandMessage.js"
 import {
     buildSuggestionDashboard,
@@ -32,7 +31,7 @@ interface Session extends SuggestionFilters {
 }
 
 export default class SuggestionDashboard {
-    static readonly INTERACTION_PREFIX = "sugd:"
+    static readonly INTERACTION_PREFIX = "suggestionDashboard."
     private static readonly SESSION_TTL = 30 * 60 * 1000
 
     // Filters and page state belong to the current session. Reopen the command after a restart.
@@ -131,7 +130,7 @@ export default class SuggestionDashboard {
         session.from = ""
         session.to = ""
         if (period === "week") {
-            const { from, to } = getPreviousWeek(now)
+            const { from, to } = getPreviousUtcWeek(now)
             session.from = from
             session.to = to
         }
@@ -213,9 +212,7 @@ export default class SuggestionDashboard {
                 return
             }
             this.removeExpiredSessions()
-            const [id, action] = interaction.customId
-                .slice(SuggestionDashboard.INTERACTION_PREFIX.length)
-                .split(":")
+            const [, id, action] = interaction.customId.split(".")
             const session = this.sessions.get(id)
             if (
                 !session ||

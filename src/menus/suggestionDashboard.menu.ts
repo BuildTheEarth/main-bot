@@ -14,7 +14,6 @@ import { formatTimestamp, hexToNum, truncateString } from "@buildtheearth/bot-ut
 import type Suggestion from "../entities/Suggestion.entity.js"
 import type { SuggestionFilters } from "../entities/Suggestion.entity.js"
 import type BotClient from "../struct/BotClient.js"
-import { formatSuggestionDateRange } from "../util/suggestionDates.util.js"
 
 interface DashboardPage extends SuggestionFilters {
     canViewStaff: boolean
@@ -43,64 +42,6 @@ export const DATE_PERIODS: Record<string, string> = {
     "custom": "Custom date range"
 }
 
-function escapeSuggestionText(text: string, length: number): string {
-    return truncateString(escapeMarkdown(text).replace(/@/g, "@\u200b"), length)
-}
-
-function selectRow(
-    customId: string,
-    action: string,
-    placeholder: string,
-    options: Record<string, string>,
-    selected: string
-) {
-    return new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
-        new StringSelectMenuBuilder()
-            .setCustomId(`${customId}:${action}`)
-            .setPlaceholder(placeholder)
-            .addOptions(
-                Object.entries(options).map(([value, label]) => ({
-                    label,
-                    value,
-                    default: value === selected
-                }))
-            )
-    )
-}
-
-function button(
-    customId: string,
-    action: string,
-    label: string,
-    disabled = false,
-    style = ButtonStyle.Secondary
-) {
-    return new ButtonBuilder()
-        .setCustomId(`${customId}:${action}`)
-        .setLabel(label)
-        .setStyle(style)
-        .setDisabled(disabled)
-}
-
-function inputRow(
-    name: string,
-    label: string,
-    value: string,
-    placeholder: string,
-    length = 10
-) {
-    return new ActionRowBuilder<TextInputBuilder>().addComponents(
-        new TextInputBuilder()
-            .setCustomId(name)
-            .setLabel(label)
-            .setStyle(TextInputStyle.Short)
-            .setRequired(false)
-            .setMaxLength(length)
-            .setPlaceholder(placeholder)
-            .setValue(value)
-    )
-}
-
 export async function buildSuggestionDashboard(
     client: BotClient,
     customId: string,
@@ -109,9 +50,16 @@ export async function buildSuggestionDashboard(
     total: number,
     pages: number
 ): Promise<InteractionEditReplyOptions> {
-    const range = formatSuggestionDateRange(session.from, session.to)
+    const start = session.from ? formatTimestamp(new Date(session.from)) : "the beginning"
+    const end = session.to
+        ? formatTimestamp(new Date(`${session.to}T23:59:59Z`))
+        : "no end date"
+    const range = session.from || session.to ? `${start} — ${end}` : "All dates"
     const search = session.query
-        ? `Search: **${escapeSuggestionText(session.query, 200)}**`
+        ? `Search: **${truncateString(
+              escapeMarkdown(session.query).replace(/@/g, "@\u200b"),
+              200
+          )}**`
         : "Newest suggestions first."
     const page = `Page ${session.page + 1}/${pages}`
     const footer = `${page} · Only visible to you · Session expires after 30 minutes of inactivity`
@@ -129,8 +77,15 @@ export async function buildSuggestionDashboard(
         const number = await suggestion.getIdentifier()
         const source = suggestion.staff ? "Staff" : "Main"
         const status = STATUS_LABELS[suggestion.status || "open"] || suggestion.status
-        const title = escapeSuggestionText(suggestion.title, 190)
-        const body = escapeSuggestionText(suggestion.body, 350) || "No description."
+        const title = truncateString(
+            escapeMarkdown(suggestion.title).replace(/@/g, "@\u200b"),
+            190
+        )
+        const body =
+            truncateString(
+                escapeMarkdown(suggestion.body).replace(/@/g, "@\u200b"),
+                350
+            ) || "No description."
         const date = formatTimestamp(suggestion.createdAt)
         const link = `[Open in Discord](${suggestion.getURL(client)})`
         embed.addFields({
@@ -143,30 +98,64 @@ export async function buildSuggestionDashboard(
             name: "No suggestions found",
             value: "Adjust your filters or select Reset. Deleted suggestions are not shown."
         })
+    const sourceLabels: Record<string, string> = session.canViewStaff
+        ? { all: "Main + Staff", main: "Main only", staff: "Staff only" }
+        : { main: "Main only" }
+    const selectRows = [
+        {
+            action: "status",
+            label: "Status",
+            options: STATUS_LABELS,
+            selected: session.status
+        },
+        {
+            action: "period",
+            label: "Date",
+            options: DATE_PERIODS,
+            selected: session.period
+        },
+        {
+            action: "source",
+            label: "Server",
+            options: sourceLabels,
+            selected: session.source
+        }
+    ].map(({ action, label, options, selected }) =>
+        new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+            new StringSelectMenuBuilder()
+                .setCustomId(`${customId}.${action}`)
+                .setPlaceholder(label)
+                .addOptions(
+                    Object.entries(options).map(([value, name]) => ({
+                        label: name,
+                        value,
+                        default: value === selected
+                    }))
+                )
+        )
+    )
+    const buttons = [
+        { action: "previous", label: "← Previous", disabled: session.page === 0 },
+        { action: "next", label: "Next →", disabled: session.page >= pages - 1 },
+        { action: "search", label: "Search / dates", style: ButtonStyle.Primary },
+        { action: "reset", label: "Reset" },
+        { action: "refresh", label: "Refresh" }
+    ].map(({ action, label, disabled = false, style = ButtonStyle.Secondary }) =>
+        new ButtonBuilder()
+            .setCustomId(`${customId}.${action}`)
+            .setLabel(label)
+            .setStyle(style)
+            .setDisabled(disabled)
+    )
+
     return {
         content: "",
         embeds: [embed],
         components: [
-            selectRow(customId, "status", "Status", STATUS_LABELS, session.status),
-            selectRow(customId, "period", "Date", DATE_PERIODS, session.period),
-            selectRow(
-                customId,
-                "source",
-                "Server",
-                session.canViewStaff
-                    ? { all: "Main + Staff", main: "Main only", staff: "Staff only" }
-                    : { main: "Main only" },
-                session.source
-            ),
-            new ActionRowBuilder<ButtonBuilder>().addComponents(
-                button(customId, "previous", "← Previous", session.page === 0),
-                button(customId, "next", "Next →", session.page >= pages - 1),
-                button(customId, "search", "Search / dates", false, ButtonStyle.Primary),
-                button(customId, "reset", "Reset"),
-                button(customId, "refresh", "Refresh")
-            )
+            ...selectRows,
+            new ActionRowBuilder<ButtonBuilder>().addComponents(buttons)
         ],
-        allowedMentions: { parse: [] as [] }
+        allowedMentions: { parse: [] }
     }
 }
 
@@ -174,18 +163,42 @@ export function buildSuggestionSearchModal(
     customId: string,
     filters: SuggestionFilters
 ): ModalBuilder {
-    return new ModalBuilder()
-        .setCustomId(`${customId}:filters`)
-        .setTitle("Search and filter suggestions")
-        .addComponents(
-            inputRow(
-                "query",
-                "Search title and description",
-                filters.query,
-                "Search text",
-                200
-            ),
-            inputRow("from", "From (inclusive)", filters.from, "YYYY-MM-DD"),
-            inputRow("to", "To (inclusive)", filters.to, "YYYY-MM-DD")
+    const fields = [
+        {
+            name: "query",
+            label: "Search title and description",
+            value: filters.query,
+            placeholder: "Search text",
+            length: 200
+        },
+        {
+            name: "from",
+            label: "From (inclusive)",
+            value: filters.from,
+            placeholder: "YYYY-MM-DD",
+            length: 10
+        },
+        {
+            name: "to",
+            label: "To (inclusive)",
+            value: filters.to,
+            placeholder: "YYYY-MM-DD",
+            length: 10
+        }
+    ].map(({ name, label, value, placeholder, length }) =>
+        new ActionRowBuilder<TextInputBuilder>().addComponents(
+            new TextInputBuilder()
+                .setCustomId(name)
+                .setLabel(label)
+                .setStyle(TextInputStyle.Short)
+                .setRequired(false)
+                .setMaxLength(length)
+                .setPlaceholder(placeholder)
+                .setValue(value)
         )
+    )
+    return new ModalBuilder()
+        .setCustomId(`${customId}.filters`)
+        .setTitle("Search and filter suggestions")
+        .addComponents(fields)
 }
