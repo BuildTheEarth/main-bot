@@ -1,4 +1,4 @@
-import typeorm, { Migration } from "typeorm"
+import typeorm from "typeorm"
 import {
     APIEmbed,
     Client,
@@ -35,6 +35,7 @@ import WebEvents from "./client/WebEvents.js"
 import AssetList from "./client/AssetList.js"
 import ComponentHandlersList from "./client/ComponentHandlersList.js"
 import ContextMenuCommandList from "./client/ContextMenuCommandList.js"
+import SuggestionDashboard from "./client/SuggestionDashboard.js"
 
 export default class BotClient extends Client {
     declare guilds: GuildManager
@@ -71,6 +72,7 @@ export default class BotClient extends Client {
     interactionInfo: Map<string, InteractionInfo> = new Map()
     reactionRoles: Map<string, ReactionRole> = new Map()
     webEvents = new WebEvents(this)
+    suggestionDashboard = new SuggestionDashboard(this)
     teamsCron: Cron | null = null
     contextMenuCommandList = new ContextMenuCommandList(this)
 

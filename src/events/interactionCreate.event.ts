@@ -41,7 +41,7 @@ export default async function (
             interaction.customId,
             interaction.type
         )
-        if (runInteraction) await runInteraction.run(this, interaction)
+        if (runInteraction) return await runInteraction.run(this, interaction)
     }
 
     if (interaction.type === InteractionType.MessageComponent) {

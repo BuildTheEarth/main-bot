@@ -24,7 +24,7 @@ export default class Response {
         message: ModalSubmitInteraction,
         embed: string | APIEmbed,
         ephemeral?: boolean
-    ): Promise<InteractionResponse>
+    ): Promise<InteractionResponse | Message>
 
     async sendError(
         message: ButtonInteraction,
@@ -59,7 +59,7 @@ export default class Response {
             | ButtonInteraction,
         embed: string | APIEmbed,
         ephemeral: boolean = true
-    ): Promise<CommandMessage | Message | ModalSubmitInteraction | InteractionResponse> {
+    ): Promise<CommandMessage | Message | InteractionResponse> {
         if (typeof embed === "string") embed = { description: embed }
         embed.color = hexToNum(this.client.config.colors.error)
         if (message instanceof CommandMessage)
@@ -69,12 +69,14 @@ export default class Response {
                 embeds: [embed],
                 allowedMentions: { repliedUser: false }
             })
-        else if (message instanceof ModalSubmitInteraction)
+        else if (message instanceof ModalSubmitInteraction) {
+            if (message.deferred && !message.replied)
+                return message.editReply({ embeds: [embed] })
             return message.reply({
                 embeds: [embed],
                 flags: ephemeral ? MessageFlags.Ephemeral : undefined
             })
-        else if (message instanceof ButtonInteraction)
+        } else if (message instanceof ButtonInteraction)
             return message.reply({
                 embeds: [embed],
                 flags: ephemeral ? MessageFlags.Ephemeral : undefined
@@ -94,7 +96,7 @@ export default class Response {
         message: ModalSubmitInteraction,
         embed: string | APIEmbed,
         ephemeral?: boolean
-    ): Promise<InteractionResponse>
+    ): Promise<InteractionResponse | Message>
 
     async sendSuccess(
         message: CommandMessage,
@@ -133,13 +135,15 @@ export default class Response {
                 embeds: [embed],
                 allowedMentions: { repliedUser: false, parse: ["users"] }
             })
-        else if (message instanceof ModalSubmitInteraction)
+        else if (message instanceof ModalSubmitInteraction) {
+            if (message.deferred && !message.replied)
+                return message.editReply({ embeds: [embed] })
             return message.reply({
                 embeds: [embed],
                 flags: ephemeral ? MessageFlags.Ephemeral : undefined,
                 allowedMentions: { repliedUser: false, parse: ["users"] }
             })
-        else if (message instanceof ButtonInteraction)
+        } else if (message instanceof ButtonInteraction)
             return message.reply({
                 embeds: [embed],
                 flags: ephemeral ? MessageFlags.Ephemeral : undefined
