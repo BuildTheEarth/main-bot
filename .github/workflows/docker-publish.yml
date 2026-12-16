@@ -3,12 +3,13 @@ name: Docker Publish
 on:
   push:
     branches: [ main ]
+  pull_request:
+    branches: [ main ]
 
 jobs:
 
   build:
 
-    if: github.repository == 'BuildTheEarth/main-bot'
     runs-on: ubuntu-latest
 
     steps:
